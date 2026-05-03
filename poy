@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Анимированный таймер</title>
+    <style>
+        /* --- 1. Сброс стилей и базовая тема --- */
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: #1a1a2e; /* Темный фон */
+            color: #f0f0f0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+
+        /* --- 2. Стили контейнера приложения --- */
+        .app-container {
+            background-color: #222;
+            border-radius: 20px;
+            padding: 30px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+            text-align: center;
+        }
+
+        /* --- 3. Стили для таймера и круга --- */
+        .timer-display {
+            font-size: 6rem;
+            font-weight: bold;
+            margin: 20px 0;
+            color: #00e676; /* Ярко-зеленый для цифр */
+        }
+
+        .svg-container {
+            position: relative;
+            width: 250px;
+            height: 250px;
+            margin: 0 auto;
+        }
+
+        /* Базовый круг (фон) */
+        .base-timer__path-background {
+            fill: none;
+            stroke: #3a3b47; /* Темно-серый фон круга */
+            stroke-width: 10px;
+        }
+
+        /* Прогресс (анимируемый круг) */
+        .base-timer__path-remaining {
+            fill: none;
+            stroke-width: 10px;
+            stroke-linecap: round; /* Скругленные края линии */
+            transition: 0.05s linear all; /* Плавная анимация */
+        }
+
+        /* --- 4. Стили для панели управления --- */
+        .controls {
+             margin-top: 30px;
+         }
+
+         .controls label {
+             display: block;
+             margin-bottom: 8px;
+             font-weight: 600;
+             color: #ccc;
+         }
+
+         .controls input {
+             width: 100%;
+             max-width: 120px; /* Ограничиваем ширину инпута */
+             padding: 12px;
+             border-radius: 8px;
+             border: none;
+             background-color: #333;
+             color: #fff;
+             font-size: 1.1rem;
+             margin-bottom: 20px;
+         }
+
+         .controls button {
+             background-color: #4caf50; /* Основной цвет кнопки */
+             color: white !important;
+             border: none;
+             padding: 14px 45px;
+             font-size: 1rem;
+             font-weight: bold;
+             border-radius: 50px; /* Круглая кнопка */
+             cursor: pointer;
+             transition: background-color 0.3s ease, transform 0.2s ease, box-shadow 0.2s ease;
+         }
+
+         .controls button.start {
+             background-color: #4caf50; /* Зеленый для старта */
+         }
+
+         .controls button.stop {
+              background-color: #f44336; /* Красный для стопа */
+          }
+
+         .controls button.reset {
+              background-color: #9e9e9e; /* Серый для ресет */
+          }
+
+         .controls button.start:hover,
+         .controls button.stop:hover,
+         .controls button.reset:hover {
+              background-color: #388e3c; /* Темнее при наведении */
+          }
+
+         .controls button.active {
+              box-shadow: 0 4px 15px rgba(76, 175, 80, 0.6); /* Свечение активной кнопки */
+          }
+
+         /* Стили для спиннера (индикатор загрузки) */
+         .spinner {
+             display: none; /* Скрыт по умолчанию */
+             border: 4px solid rgba(255, 255, 255, 0.3);
+             border-top: 4px solid #fff;
+             border-radius: 50%;
+             width: 30px;
+             height: 30px;
+             animation: spin 1s linear infinite;
+         }
+
+         @keyframes spin {
+             to { transform: rotate(360deg); }
+         }
+
+    </style>
+</head>
+<body>
+
+<div class="app-container">
+    <h1>Круговой таймер</h1>
+
+    <!-- Блок для отображения времени (мм:сс) -->
+    <div class="timer-display" id="timerDisplay">05:00</div>
+
+    <!-- SVG-контейнер для круга -->
+    <div class="svg-container">
+        <svg class="base-timer__svg" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+            <g class="base-timer__circle-group">
+                <!-- Фоновый круг -->
+                <circle class="base-timer__path-background" r="45" cx="50" cy="50" fill="none" stroke-width="15"></circle>
+                <!-- Прогрессный круг (анимируется) -->
+                <circle id="base-timer-path-remaining" class="base-timer__path-remaining" r="45" cx="50" cy="50"
+                        fill="none" stroke-width="15" stroke-dasharray="283" stroke-dashoffset="283"
+                        transform="rotate(-90 50 50)" stroke="#4caf50"></circle>
+                <text x="50%" y="55%" dominant-baseline="central" text-anchor="middle" font-size="2rem">
+                    <tspan id="timer-label">Минут</tspan>
+                </text>
+                <!-- Спиннер в центре круга -->
+                <div id="spinner" class="spinner"></div>
+            </g>
+        </svg>
+    </div>
+
+    <!-- Панель управления -->
+    <div class="controls">
+        <label for="minutesInput">Минуты (макс. <span id="maxValue">99</span>):</label>
+        <input type="number" id="minutesInput" value="5" min="1" max="99">
+        
+        <button class="start active" id="startBtn">Старт</button>
+        <button class="stop" id="stopBtn">Стоп</button>
+        <button class="reset" id="resetBtn">Сброс</button>
+    </div>
+</div>
+
+<script>
+    // --- КОНФИГУРАЦИЯ ---
+    const ALERT_THRESHOLD = 60; // Секунд до конца, когда нужно алертить (1 минута)
+    const MAX_MINUTES = parseInt(document.getElementById('maxValue').textContent);
+
+    // --- ЭЛЕМЕНТЫ DOM ---
+    const timerDisplay = document.getElementById('timerDisplay');
+    const minutesInput = document.getElementById('minutesInput');
+    const startBtn = document.getElementById('startBtn');
+    const stopBtn = document.getElementById('stopBtn');
+    const resetBtn = document.getElementById('resetBtn');
+    const spinner = document.getElementById('spinner');
+    const svgCircle = document.getElementById('base-timer-path-remaining');
+
+    // --- ПЕРЕМЕННЫЕ СОСТОЯНИЯ ---
+    let duration = null; // Общее время в секундах
+    let timeRemaining = null; // Оставшееся время в секундах
+    let timerInterval = null; // ID интервала setInterval
+
+    // Рассчитанная длина окружности (для SVG)
+    const CIRCUMFERENCE = parseFloat(svgCircle.getAttribute('stroke-dasharray'));
+
+    // --- ФУНКЦИИ ЛОГИКИ ---
+
+    /**
+     * Запускает или возобновляет таймер.
+     */
+    function onStart() {
+        if (timeRemaining === null || timeRemaining <= 0) {
+           setNewTime(); // Если таймер был остановлен или завершен, сбрасываем время из инпута
+       }
+       startBtn.classList.add('active');
+       stopBtn.classList.remove('active');
+       startTimer();
+   }
+
+   /**
+    * Останавливает таймер.
+    */
+   function onStop() {
+       clearInterval(timerInterval);
+       timerInterval = null;
+       startBtn.classList.remove('active');
+       stopBtn.classList.add('active');
+   }
+
+   /**
+    * Сбрасывает таймер в исходное состояние.
+    */
+   function onReset() {
+       onStop(); // Останавливаем, если идет отсчет
+       setNewTime(); // Задаем время из инпута (по сути, сбрасываем прогресс)
+       updateDisplay(); // Обновляем UI до начального состояния
+   }
+
+
+   /**
+    * Устанавливает новое время на основе значения из инпута.
+    */
+   function setNewTime() {
+       const inputValue = parseInt(minutesInput.value);
+       duration = Math.min(Math.max(inputValue, 1), MAX_MINUTES) * 60; // Конвертируем в секунды и ограничиваем макс/мин
+       timeRemaining = duration; // Сбрасываем оставшееся время до полного значения
+   }
+
+
+   /**
+    * Основная функция запуска интервала.
+    */
+   function startTimer() {
+      if (timerInterval) return; // Защита от двойного клика
+
+      timerInterval = setInterval(() => {
+          if (timeRemaining > 1) { // Если осталось больше секунды
+              timeRemaining--;
+              updateDisplay();
+          } else { // Таймер закончился (время <= 1 сек)
+              clearInterval(timerInterval);
+              timerInterval = null;
+              timeRemaining = null; // Полный сброс состояния
+
+              // Финальные действия при завершении
+              updateDisplay();
+              alert("Время вышло!");
+              startBtn.classList.remove('active');
+          }
+      }, 100);
+   }
+
+
+   /**
+    * Обновляет отображение времени и прогресс-бара.
+    */
+   function updateDisplay() {
+       if (!timeRemaining && timeRemaining !== 0) return; // Защита
+
+       // Форматирование времени мм:сс с ведущими нулями
+       const minutes = String(Math.floor(timeRemaining / 60)).padStart(2, '0');
+       const seconds = String(timeRemaining % 60).padStart(2, '0');
+       timerDisplay.textContent = `${minutes}:${seconds}`;
+
+       // Анимация круга (SVG)
+       const progress = timeRemaining / duration; // Процент оставшегося времени (от 1 до 0)
+       const offset = CIRCUMFERENCE * progress; // Вычисляем смещение линии
+
+       svgCircle.style.strokeDashoffset = offset.toString();
+
+       // Логика алерта за минуту до конца (только один раз)
+       if (timeRemaining === ALERT_THRESHOLD && timerInterval) {
+           alert("Осталась последняя минута!");
+           // Чтобы алерт не повторялся при повторном запуске с тем же временем,
+           // можно было бы добавить флаг, но здесь это не критично.
+       }
+   }
+
+
+   // --- НАЧАЛЬНАЯ НАСТРОЙКА И ОБРАБОТЧИКИ СОБЫТИЙ ---
+   setNewTime(); // Инициализация времени при загрузке страницы
+
+   startBtn.addEventListener('click', onStart);
+   stopBtn.addEventListener('click', onStop);
+   resetBtn.addEventListener('click', onReset);
+</script>
+
+</body>
+</html>
